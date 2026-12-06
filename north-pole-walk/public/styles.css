@@ -904,3 +904,8 @@ body { overscroll-behavior-y: contain; }
   .badges { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3) var(--s2); }
   .destinations button { overflow-wrap: anywhere; }
 }
+
+/* A phone at 200% zoom (under 240px wide): the invite code stays inside its dashed box. */
+.invite-card > div { min-width: 0; max-width: 100%; }
+.invite-code { overflow-wrap: anywhere; }
+@media (max-width: 240px) { .invite-code, .invite-card .invite-code { font-size: var(--fs-22); letter-spacing: 0.06em; } }
