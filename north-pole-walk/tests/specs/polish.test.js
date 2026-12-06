@@ -121,3 +121,21 @@ test('signing out with a walk still waiting to send asks first', async () => {
   await ctx.close();
   assert.deepEqual(errors, []);
 });
+
+test('typing the code of a walk you are already on says so, instead of "You joined"', async () => {
+  const { page, ctx, errors } = await open('a', 'team-office');
+  // the test answers for the server, so nothing is written
+  await page.route('**/api/join', async (r) => {
+    if (r.request().method() !== 'POST') return r.continue();
+    await r.fulfill({ json: { team: { id: 'team-office', name: 'Office Walkers', invite_code: 'OFFICE1', journey_id: 'north-pole', kind: 'team' }, joined: false } });
+  });
+  await page.goto(BASE + '/');
+  await page.waitForSelector('.rhythm', { timeout: 15000 });
+  await page.click('[data-tab="team"]');
+  await page.fill('[data-form="join-team"] input[name="code"]', 'OFFICE1');
+  await page.click('[data-form="join-team"] button[type="submit"]');
+  await page.waitForFunction(() => /already on Office Walkers/.test(document.getElementById('toast').textContent), null, { timeout: 8000 });
+  assert.doesNotMatch(await page.$eval('#toast', (e) => e.textContent), /You joined/);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

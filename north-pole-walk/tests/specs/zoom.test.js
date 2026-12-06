@@ -66,6 +66,9 @@ test('a phone zoomed to 200% has no sideways scroll on the main tabs', async () 
   await page.waitForSelector('.invite-card .invite-code', { timeout: 5000 });
   const code = await page.evaluate(() => { const c = document.querySelector('.invite-card .invite-code'), b = c.closest('.invite-card').getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(c); const t = r.getBoundingClientRect(); return { text: Math.round(t.right), box: Math.round(b.right), left: Math.round(t.left), boxLeft: Math.round(b.left) }; });
   assert.ok(code.text <= code.box && code.left >= code.boxLeft, 'invite code is inside its box: ' + JSON.stringify(code));
+  // the Rename and Join boxes are wide enough to read what is typed
+  const boxes = await page.$$eval('[data-form="rename-team"] input, [data-form="join-team"] input', (els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
+  assert.ok(boxes.length >= 2 && boxes.every((w) => w >= 120), 'Rename and Join boxes are full width: ' + boxes.join(','));
   // the four quick-add tiles fold to two across and every one is on screen
   await page.click('[data-tab="log"]');
   const rights = await page.$$eval('.quick-row .quick', (els) => els.map((e) => Math.round(e.getBoundingClientRect().right)));

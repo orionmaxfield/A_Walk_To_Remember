@@ -909,3 +909,9 @@ body { overscroll-behavior-y: contain; }
 .invite-card > div { min-width: 0; max-width: 100%; }
 .invite-code { overflow-wrap: anywhere; }
 @media (max-width: 240px) { .invite-code, .invite-card .invite-code { font-size: var(--fs-22); letter-spacing: 0.06em; } }
+
+/* Same zoom: the Rename and Join boxes take the full width, with their button underneath. */
+@media (max-width: 240px) {
+  .row.stack-narrow { flex-direction: column; align-items: stretch; }
+  .row.stack-narrow > * { flex: 0 0 auto; width: 100%; }
+}

@@ -361,7 +361,7 @@
         const me = await api('/api/me');
         state.teams = me.teams;
         state.teamId = joined.team.id;
-        toast(`You joined ${joined.team.name}`);
+        toast(joined.joined === false ? `You're already on ${joined.team.name}` : `You joined ${joined.team.name}`);
       } catch (e) {
         toast(e.message);
       }
@@ -1597,7 +1597,7 @@
       <div class="page">
         <h2>${solo ? 'Name this walk' : 'Rename the group'}</h2>
         <form data-form="rename-team">
-          <div class="row">
+          <div class="row stack-narrow">
             <label class="field" style="margin:0"><input name="name" maxlength="60" value="${esc(team.name)}" required aria-label="Walk name"></label>
             <button class="button quiet" type="submit" style="flex:0 0 auto">Save</button>
           </div>
@@ -1609,7 +1609,7 @@
         <p class="muted small">Be on more than one walk at a time.</p>
         <button class="button quiet wide" type="button" data-action="pick-open">Start another journey</button>
         <form data-form="join-team" style="margin-top:10px">
-          <div class="row">
+          <div class="row stack-narrow">
             <label class="field" style="margin:0"><input name="code" maxlength="8" placeholder="Invite code" autocapitalize="characters" required aria-label="Invite code"></label>
             <button class="button quiet" type="submit" style="flex:0 0 auto">Join</button>
           </div>
@@ -2622,7 +2622,7 @@
           state.tab = 'journey';
           await loadJourney();
           renderMain();
-          toast(`You joined ${joined.team.name}`);
+          toast(joined.joined === false ? `You're already on ${joined.team.name}` : `You joined ${joined.team.name}`);
         }
 
         if (kind === 'add-miles') {
