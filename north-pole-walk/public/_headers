@@ -13,3 +13,8 @@
 # shows up right away. Every file is served as the type it says it is.
 /*
   X-Content-Type-Options: nosniff
+
+/stroll-steps.shortcut
+  Content-Type: application/octet-stream
+  Content-Disposition: attachment; filename="Stroll Steps.shortcut"
+  Cache-Control: no-cache

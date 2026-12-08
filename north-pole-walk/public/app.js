@@ -18,6 +18,8 @@
     awards: null,       // response from /api/awards (fetched when the Awards tab opens)
     rhythm: null,       // response from /api/rhythm (streak, today, goal)
     history: null,      // response from /api/history (the You tab)
+    steps: null,        // response from /api/steps (step sync from the phone), or null
+    stepKey: null,      // a step key just made in Settings; shown once, never stored on the phone
     awardsError: null, // the same for the Awards tab
     historyError: null, // set when that request failed, so the tab can say so and offer a retry
     historyMonth: null, // 'YYYY-MM' being shown on the You tab
@@ -421,6 +423,7 @@
     try { data = await api('/api/history' + (month ? '?month=' + encodeURIComponent(month) : '')); }
     catch (e) { state.historyError = e; if (state.tab === 'you') renderScreen(); throw e; }
     state.history = data;
+    state.steps = await api('/api/steps').catch(() => state.steps); // optional: the diary never waits on it failing
     state.historyMonth = `${data.year}-${String(data.month).padStart(2, '0')}`;
     if (state.tab === 'you') renderScreen();
   }
@@ -1773,6 +1776,7 @@
         </div>
         <p class="small muted">A soft chime when you log miles, and a flourish when you reach a stop. Off unless you turn it on.</p>
       </div>
+      ${stepSyncSettings()}
       <div class="page">
         <h2>On your phone</h2>
         <p class="small muted">Full screen, one tap away.</p>
@@ -1798,6 +1802,70 @@
       ${deferredInstall ? `<button class="button" type="button" data-action="install" style="min-height:40px;padding:6px 16px">Add</button>` : ''}
       <button class="button quiet" type="button" data-action="dismiss-install" style="min-height:40px;padding:6px 16px">Not now</button>
     </div>`;
+  }
+
+  /* ---------- Step sync: daily step totals sent from the phone (an iPhone Shortcut) ---------- */
+
+  const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const stepNum = (n) => Number(n || 0).toLocaleString('en-US');
+  function stepDayName(date) { const [y, m, d] = date.split('-').map(Number); return DOW[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]; }
+
+  // The You tab card. Hidden until step sync is on or a day has arrived.
+  function stepsCard() {
+    const S = state.steps;
+    if (!S || (!S.connected && !S.allTime.days)) return '';
+    const goal = S.goal || 10000;
+    const top = Math.max(goal * 1.2, ...S.week.map((d) => d.steps || 0));
+    const bars = S.week.map((d, i) => {
+      const isToday = i === S.week.length - 1;
+      const h = d.steps === null ? 0 : Math.max(3, Math.round((d.steps / top) * 100));
+      return `<li class="${d.steps !== null && d.steps >= goal ? 'met' : ''} ${isToday ? 'today' : ''}" aria-label="${stepDayName(d.date)}${isToday ? ', today' : ''}: ${d.steps === null ? 'no steps sent' : stepNum(d.steps) + ' steps'}">
+        <span class="step-bar"><i style="height:${h}%"></i></span><b>${stepDayName(d.date).slice(0, 1)}</b></li>`;
+    }).join('');
+    const none = S.week.every((d) => d.steps === null);
+    return `
+      <div class="page steps-card">
+        <h2>Steps</h2>
+        ${none ? `<p class="muted">Step sync is on. Your steps will show here after your phone's first send.</p>` : `
+        <ul class="stat-row">
+          <li><strong class="${stepNum(S.today).length >= 5 ? 'long' : ''}">${S.today === null ? '–' : stepNum(S.today)}</strong><span>today</span></li>
+          <li><strong class="long">${S.weekAverage === null ? '–' : stepNum(S.weekAverage)}</strong><span>daily average</span></li>
+          <li><strong>${S.weekGoalDays}<small> of 7</small></strong><span>days at ${stepNum(goal)}</span></li>
+        </ul>
+        <ul class="step-week" style="--goal:${(goal / top).toFixed(3)}" aria-label="Steps, last 7 days">${bars}</ul>
+        <p class="small muted" style="margin:10px 0 0">Goal: ${stepNum(goal)} steps a day. From your phone's Health app${S.lastSync ? `, last sent ${esc(stepWhen(S.lastSync))}` : ''}. ${S.allTime.goalDays ? `${stepNum(S.allTime.goalDays)} ${S.allTime.goalDays === 1 ? 'day' : 'days'} at goal so far; best day ${stepNum(S.allTime.best)}.` : ''}</p>`}
+      </div>`;
+  }
+
+  function stepWhen(sqlUtc) {
+    const t = new Date(String(sqlUtc).replace(' ', 'T') + 'Z');
+    if (Number.isNaN(t.getTime())) return '';
+    return t.toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+  }
+
+  function stepSyncSettings() {
+    const S = state.steps;
+    const on = S && S.connected;
+    const key = state.stepKey;
+    return `
+      <div class="page" id="step-sync">
+        <h2>Step sync</h2>
+        <p class="small muted">Your iPhone can send your daily steps from Apple Health to Stroll by itself, with a free Shortcut. Only daily step totals are sent.</p>
+        ${key ? `
+        <p><strong>Your step key</strong> (shown once; copy it now):</p>
+        <p class="step-key" data-step-key>${esc(key)}</p>
+        <button class="button wide" type="button" data-action="steps-key-copy">Copy key</button>
+        <ol class="small muted step-howto">
+          <li>On your iPhone, <a class="tap-link" href="/stroll-steps.shortcut">get the Stroll Steps shortcut</a> and tap Add Shortcut.</li>
+          <li>Paste this key when it asks.</li>
+          <li>Run it once and allow Health access.</li>
+          <li>Shortcuts, Automation, New: Time of Day, every evening, Run Immediately, and pick Stroll Steps.</li>
+        </ol>` : on ? `
+        <p class="small">Step sync is on${S.lastSync ? `. Last sent ${esc(stepWhen(S.lastSync))}` : ', waiting for the first send'}.</p>
+        <button class="button quiet wide" type="button" data-action="steps-key-create" data-replace="1">Make a new key</button>
+        <p class="small" style="text-align:center;margin-top:12px"><button class="button link danger" type="button" data-action="steps-off">Turn step sync off</button></p>` : `
+        <button class="button quiet wide" type="button" data-action="steps-key-create">Make my step key</button>`}
+      </div>`;
   }
 
   /* ---------- You: calendar and history ---------- */
@@ -1855,6 +1923,7 @@
         <h2>${esc(first)}'s walking diary</h2>
         ${stats}
       </div>
+      ${stepsCard()}
       <div class="page">
         <div class="cal-head">
           <button type="button" class="button quiet small-btn arrow" data-action="history-month" data-month="${shiftMonth(ym, -1)}" aria-label="Previous month">‹</button>
@@ -2386,7 +2455,10 @@
     if (action === 'awards-all') { state.awardsAll = true; renderScreen(); }
     if (action === 'awards-less') { state.awardsAll = false; renderScreen(); }
     if (action === 'dismiss-recap') { try { localStorage.setItem('recapDismissed', state.recap ? state.recap.weekStart : '1'); } catch (e) { /* ok */ } renderScreen(); }
-    if (action === 'open-settings') { state.tab = 'settings'; renderScreen(); }
+    if (action === 'open-settings') {
+      state.tab = 'settings'; renderScreen();
+      if (!state.steps) api('/api/steps').then((r) => { state.steps = r; if (state.tab === 'settings') renderScreen(); }).catch(() => { /* the section still offers a key */ });
+    }
     if (action === 'close-settings') { state.tab = 'journey'; renderScreen(); }
     if (action === 'dismiss-install') { try { localStorage.setItem('installHintDismissed', '1'); } catch (e) { /* ok */ } document.querySelectorAll('.notice').forEach((n) => n.remove()); }
     if (action === 'install' && deferredInstall) {
@@ -2429,6 +2501,32 @@
         await api('/api/me', { method: 'DELETE' });
         lsDel('teamId');
         location.reload();
+      });
+    }
+
+    if (action === 'steps-key-create') {
+      if (el.dataset.replace && !window.confirm('Make a new step key? The key in your Shortcut will stop working until you paste the new one.')) return;
+      withBusy(async () => {
+        const r = await api('/api/steps/key', { method: 'POST' });
+        state.stepKey = r.key;
+        state.steps = await api('/api/steps').catch(() => state.steps);
+        renderScreen();
+      });
+    }
+    if (action === 'steps-key-copy') {
+      const key = state.stepKey || '';
+      (navigator.clipboard ? navigator.clipboard.writeText(key) : Promise.reject())
+        .then(() => toast('Step key copied'))
+        .catch(() => { window.prompt('Copy this key:', key); });
+    }
+    if (action === 'steps-off') {
+      if (!window.confirm('Turn step sync off? Your Shortcut will stop sending. Days already saved stay.')) return;
+      withBusy(async () => {
+        await api('/api/steps/key', { method: 'DELETE' });
+        state.stepKey = null;
+        state.steps = await api('/api/steps').catch(() => null);
+        renderScreen();
+        toast('Step sync is off');
       });
     }
 

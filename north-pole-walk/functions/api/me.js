@@ -66,6 +66,8 @@ export async function onRequestDelete({ env, data }) {
   statements.push(env.DB.prepare(`DELETE FROM sessions WHERE user_id = ?`).bind(uid));
   statements.push(env.DB.prepare(`DELETE FROM users WHERE id = ?`).bind(uid));
   await env.DB.batch(statements);
+  // Step sync rows live in tables that only exist once someone has used it.
+  try { await env.DB.batch([env.DB.prepare(`DELETE FROM step_days WHERE user_id = ?`).bind(uid), env.DB.prepare(`DELETE FROM step_keys WHERE user_id = ?`).bind(uid)]); } catch (err) { /* no step tables yet */ }
 
   return new Response(JSON.stringify({ ok: true }), {
     headers: {
