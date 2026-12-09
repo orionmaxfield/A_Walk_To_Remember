@@ -439,3 +439,19 @@ button { font: inherit; }
 .error-note { background: #fde9e4; border-left: 4px solid var(--berry); padding: 10px 12px; border-radius: 6px; }
 .setup-note { border-left: 4px solid var(--gold); padding-left: 14px; }
 .setup-note li { margin-bottom: 6px; }
+
+/* ---------- Steps (Team tab card) ---------- */
+.step-stats { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; text-align: center; }
+.step-stats strong { display: block; font-family: var(--font-display); font-size: 20px; overflow-wrap: anywhere; }
+.step-stats span { display: block; font-size: 13px; color: var(--ink-2); }
+.step-week { list-style: none; margin: 14px 0 8px; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; position: relative; }
+.step-week::before { content: ''; position: absolute; left: 0; right: 0; bottom: calc(24px + 96px * var(--goal)); border-top: 1px dashed var(--ink-2); opacity: 0.5; pointer-events: none; }
+.step-week li { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.step-bar { height: 96px; width: 100%; max-width: 28px; display: flex; align-items: flex-end; background: var(--paper-2); border-radius: 8px; overflow: hidden; }
+.step-bar i { display: block; width: 100%; background: var(--ink-2); border-radius: 8px 8px 0 0; }
+.step-week li.met .step-bar i { background: var(--gold-2); }
+.step-week b { font-size: 13px; line-height: 20px; font-weight: 600; color: var(--ink-2); }
+.step-week li.today b { color: var(--ink); font-weight: 700; }
+.step-key { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; background: var(--paper-2); border-radius: 8px; padding: 12px; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+.step-howto { margin: 12px 0 0; padding-left: 20px; display: grid; gap: 6px; }
+.steps-card .button { margin-top: 10px; }

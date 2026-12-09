@@ -15,6 +15,8 @@
     teamId: null,
     journey: null,      // response from /api/journey
     awards: null,       // response from /api/awards (fetched when the Awards tab opens)
+    steps: null,        // response from /api/steps (step sync from the phone), or null
+    stepKey: null,      // a step key just made on the Team tab; shown once, never stored on the phone
     tab: 'journey',
     lastShownMile: null, // so the walker animates from where it was
     busy: false,
@@ -309,6 +311,7 @@
       maybeCelebrate();
     }
     if (state.tab === 'awards' && !state.awards) loadAwards().catch((e) => toast(e.message));
+    if (state.tab === 'team' && !state.steps) api('/api/steps').then((r) => { state.steps = r; if (state.tab === 'team') renderScreen(); }).catch(() => { /* the card still offers a key */ });
     window.scrollTo({ top: 0 });
   }
 
@@ -532,6 +535,8 @@
         </ul>
       </div>
 
+      ${stepsCard()}
+
       <div class="page">
         <h2>Walk another trail</h2>
         <p class="muted small">You can be on more than one team — one for work, one for family.</p>
@@ -550,6 +555,64 @@
       </div>
 
       <button class="button quiet on-night wide" data-action="sign-out">Sign out</button>`;
+  }
+
+  /* ---------- Steps: daily step totals sent from the phone (an iPhone Shortcut) ---------- */
+
+  const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const stepNum = (n) => Number(n || 0).toLocaleString('en-US');
+  function stepDayName(date) { const [y, m, d] = date.split('-').map(Number); return DOW[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]; }
+  function stepWhen(sqlUtc) {
+    const t = new Date(String(sqlUtc).replace(' ', 'T') + 'Z');
+    if (Number.isNaN(t.getTime())) return '';
+    return t.toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+  }
+
+  // On the Team tab: your own steps for the last 7 days (only you see them) and the key button.
+  function stepsCard() {
+    const S = state.steps;
+    const on = Boolean(S && S.connected);
+    const key = state.stepKey;
+    let week = '';
+    if (S && S.week.some((d) => d.steps !== null)) {
+      const goal = S.goal || 10000;
+      const top = Math.max(goal * 1.2, ...S.week.map((d) => d.steps || 0));
+      const bars = S.week.map((d, i) => {
+        const isToday = i === S.week.length - 1;
+        const h = d.steps === null ? 0 : Math.max(3, Math.round((d.steps / top) * 100));
+        return `<li class="${d.steps !== null && d.steps >= goal ? 'met' : ''} ${isToday ? 'today' : ''}" aria-label="${stepDayName(d.date)}${isToday ? ', today' : ''}: ${d.steps === null ? 'no steps sent' : stepNum(d.steps) + ' steps'}">
+          <span class="step-bar"><i style="height:${h}%"></i></span><b>${stepDayName(d.date).slice(0, 1)}</b></li>`;
+      }).join('');
+      week = `
+        <ul class="step-stats">
+          <li><strong>${S.today === null ? '–' : stepNum(S.today)}</strong><span>today</span></li>
+          <li><strong>${S.weekAverage === null ? '–' : stepNum(S.weekAverage)}</strong><span>daily average</span></li>
+          <li><strong>${S.weekGoalDays} of 7</strong><span>days at ${stepNum(goal)}</span></li>
+        </ul>
+        <ul class="step-week" style="--goal:${(goal / top).toFixed(3)}" aria-label="Steps, last 7 days">${bars}</ul>
+        <p class="small muted">Goal: ${stepNum(goal)} steps a day${S.lastSync ? `. Last sent ${esc(stepWhen(S.lastSync))}` : ''}.</p>`;
+    }
+    const setup = key ? `
+        <p><strong>Your step key</strong> (shown once; copy it now):</p>
+        <p class="step-key" data-step-key>${esc(key)}</p>
+        <button class="button wide" type="button" data-action="steps-key-copy">Copy key</button>
+        <ol class="small muted step-howto">
+          <li>On your iPhone, <a href="/stroll-steps.shortcut">get the Stroll Steps shortcut</a> and tap Add Shortcut.</li>
+          <li>Paste this key when it asks.</li>
+          <li>Run it once and allow Health access.</li>
+          <li>Shortcuts, Automation, New: Time of Day, every evening, Run Immediately, and pick Stroll Steps.</li>
+        </ol>` : on ? `
+        ${week ? '' : `<p class="small">Step sync is on${S.lastSync ? `. Last sent ${esc(stepWhen(S.lastSync))}` : ', waiting for the first send'}.</p>`}
+        <button class="button quiet wide" type="button" data-action="steps-key-create" data-replace="1">Make a new key</button>
+        <p class="small" style="text-align:center;margin:10px 0 0"><button class="button link" type="button" data-action="steps-off">Turn step sync off</button></p>` : `
+        <button class="button quiet wide" type="button" data-action="steps-key-create">Make my step key</button>`;
+    return `
+      <div class="page steps-card">
+        <h2>Steps</h2>
+        <p class="small muted">Your iPhone can send your daily steps from Apple Health by itself, with a free Shortcut. Only daily step totals are sent, and only you see them.</p>
+        ${week}
+        ${setup}
+      </div>`;
   }
 
   /* ---------- Awards screen ---------- */
@@ -722,6 +785,32 @@
       (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject())
         .then(() => toast('Invite link copied'))
         .catch(() => { window.prompt('Copy this link:', link); });
+    }
+
+    if (action === 'steps-key-create') {
+      if (el.dataset.replace && !window.confirm('Make a new step key? The key in your Shortcut will stop working until you paste the new one.')) return;
+      withBusy(async () => {
+        const r = await api('/api/steps/key', { method: 'POST' });
+        state.stepKey = r.key;
+        state.steps = await api('/api/steps').catch(() => state.steps);
+        renderScreen();
+      });
+    }
+    if (action === 'steps-key-copy') {
+      const key = state.stepKey || '';
+      (navigator.clipboard ? navigator.clipboard.writeText(key) : Promise.reject())
+        .then(() => toast('Step key copied'))
+        .catch(() => { window.prompt('Copy this key:', key); });
+    }
+    if (action === 'steps-off') {
+      if (!window.confirm('Turn step sync off? Your Shortcut will stop sending. Days already saved stay.')) return;
+      withBusy(async () => {
+        await api('/api/steps/key', { method: 'DELETE' });
+        state.stepKey = null;
+        state.steps = await api('/api/steps').catch(() => null);
+        renderScreen();
+        toast('Step sync is off');
+      });
     }
 
     if (action === 'share-link') {
